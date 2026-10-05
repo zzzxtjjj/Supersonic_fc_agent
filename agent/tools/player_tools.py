@@ -34,26 +34,42 @@ def get_player_profile(name: str) -> dict:
     """查询某名球员最新的已确认基础资料。"""
 
     player_found = False
+    profile = {
+        "player_id": None,
+        "hometown": None,
+        "dominant_foot": None,
+        "status": None,
+        "position": None,
+    }
+
     for season in _available_seasons():
         try:
             player = _find_player(load_players(season), name)
         except SeasonDataNotFound:
             continue
+
         if player is not None:
             player_found = True
-            position = player.get("season_data", {}).get("position")
-            if position is not None:
-                return {
-                    "success": True,
-                    "name": name,
-                    "position": position,
-                }
+
+            # Seasons are traversed newest first. Keep the latest confirmed value
+            # for each structured profile field, while allowing an older season
+            # to fill a field that is absent from the latest roster record.
+            field_values = {
+                "player_id": player.get("id"),
+                "hometown": player.get("hometown"),
+                "dominant_foot": player.get("dominant_foot"),
+                "status": player.get("status"),
+                "position": player.get("season_data", {}).get("position"),
+            }
+            for field, value in field_values.items():
+                if profile[field] is None and value is not None:
+                    profile[field] = value
 
     if player_found:
         return {
             "success": True,
             "name": name,
-            "position": None,
+            **profile,
         }
 
     return {
@@ -190,7 +206,12 @@ GET_PLAYER_PROFILE_SCHEMA = {
     "type": "function",
     "function": {
         "name": "get_player_profile",
-        "description": "查询超音速足球队某名球员最新的已确认基础资料和场上位置。",
+        "description": (
+            "查询超音速足球队某名球员最新的已确认结构化基础资料，包括家乡/籍贯/"
+            "出生地相关信息（hometown）、场上位置、惯用脚和球员状态。遇到‘哪里人’、"
+            "‘出生在哪里’、‘出生地’、‘家乡’、‘籍贯’、‘位置’或‘惯用脚’等问题时，"
+            "应优先调用此工具；技术特点、比赛故事和风格评价仍使用球队知识检索工具。"
+        ),
         "parameters": {
             "type": "object",
             "properties": {

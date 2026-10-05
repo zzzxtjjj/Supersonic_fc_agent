@@ -5,6 +5,27 @@ from agent.tools.executor import execute_tool
 import json
 
 
+PLAYER_HOMETOWN_QUERY_TERMS = (
+    "哪里人",
+    "哪儿人",
+    "出生地",
+    "出生在哪里",
+    "哪里出生",
+    "出生于",
+    "家乡",
+    "籍贯",
+    "来自哪里",
+)
+
+
+def _latest_user_question(state: AgentState) -> str:
+    for message in reversed(state["messages"]):
+        content = message.get("content")
+        if message.get("role") == "user" and isinstance(content, str):
+            return content
+    return ""
+
+
 def llm_node(state: AgentState) -> dict:
     messages = state["messages"]
 
@@ -293,6 +314,7 @@ def collect_recent_tool_records(state: AgentState) -> list[dict]:
 
 def verify_evidence_node(state: AgentState) -> dict:
     records = collect_recent_tool_records(state)
+    user_question = _latest_user_question(state)
 
     if not records:
         return {
@@ -366,6 +388,15 @@ def verify_evidence_node(state: AgentState) -> dict:
                 return {
                     "evidence_status": "insufficient",
                     "evidence_reason": "Player identity does not match."
+                }
+
+            if (
+                any(term in user_question for term in PLAYER_HOMETOWN_QUERY_TERMS)
+                and "hometown" not in result
+            ):
+                return {
+                    "evidence_status": "insufficient",
+                    "evidence_reason": "Player hometown evidence is missing."
                 }
 
         elif tool_name == "search_team_knowledge":

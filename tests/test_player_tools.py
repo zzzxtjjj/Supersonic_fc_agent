@@ -1,4 +1,5 @@
 from agent.tools.player_tools import (
+    GET_PLAYER_PROFILE_SCHEMA,
     get_player_goals,
     get_player_number,
     get_player_profile,
@@ -6,10 +7,24 @@ from agent.tools.player_tools import (
 )
 
 
+def test_profile_tool_schema_advertises_structured_hometown_queries() -> None:
+    description = GET_PLAYER_PROFILE_SCHEMA["function"]["description"]
+
+    assert GET_PLAYER_PROFILE_SCHEMA["function"]["name"] == "get_player_profile"
+    assert "哪里人" in description
+    assert "出生地" in description
+    assert "hometown" in description
+    assert "技术特点" in description
+
+
 def test_confirmed_player_profile_and_goals() -> None:
     assert get_player_profile("张谢童甲") == {
         "success": True,
         "name": "张谢童甲",
+        "player_id": "zhang-xietongjia",
+        "hometown": "甘肃天水",
+        "dominant_foot": "左右脚均衡（无逆足）",
+        "status": None,
         "position": "右前卫 / 后腰",
     }
     assert get_player_goals("干宸浩", "25-26") == {
@@ -29,6 +44,14 @@ def test_unknown_player_and_season_fail_safely() -> None:
         "success": False,
         "error": "season_not_found",
     }
+
+
+def test_player_profile_keeps_an_explicit_unknown_hometown() -> None:
+    result = get_player_profile("胡昊明")
+
+    assert result["success"] is True
+    assert result["player_id"] == "hu-haoming"
+    assert result["hometown"] is None
 
 
 def test_tools_read_players_outside_the_old_two_player_fixture() -> None:

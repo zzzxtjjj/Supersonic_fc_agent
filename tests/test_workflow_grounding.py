@@ -1,7 +1,10 @@
+import json
 import sys
 from types import ModuleType
 from unittest.mock import Mock
 from unittest.mock import patch
+
+import pytest
 
 
 def _unexpected_external_call(*args, **kwargs):
@@ -24,6 +27,7 @@ with patch.dict(
 ):
     from agent.workflow import nodes
     from agent.workflow.graph import graph
+    from agent.workflow.routers import requires_team_grounding
 
 
 def _initial_state(
@@ -80,6 +84,60 @@ def _goals_tool_call(name: str, call_id: str = "call_goals_1") -> dict:
                                 "arguments": (
                                     f'{{"name":"{name}","season":"25-26"}}'
                                 ),
+                            },
+                        }
+                    ],
+                }
+            }
+        ]
+    }
+
+
+def _profile_tool_call(name: str, call_id: str = "call_profile_1") -> dict:
+    return {
+        "choices": [
+            {
+                "message": {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [
+                        {
+                            "id": call_id,
+                            "type": "function",
+                            "function": {
+                                "name": "get_player_profile",
+                                "arguments": f'{{"name":"{name}"}}',
+                            },
+                        }
+                    ],
+                }
+            }
+        ]
+    }
+
+
+def _knowledge_tool_call(name: str, call_id: str = "call_rag_1") -> dict:
+    arguments = json.dumps(
+        {
+            "query": f"{name}有什么技术特点？",
+            "player": name,
+            "knowledge_type": "player",
+        },
+        ensure_ascii=False,
+    )
+    return {
+        "choices": [
+            {
+                "message": {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [
+                        {
+                            "id": call_id,
+                            "type": "function",
+                            "function": {
+                                "name": "search_team_knowledge",
+                                "arguments": arguments,
                             },
                         }
                     ],
@@ -249,3 +307,157 @@ def test_plain_small_talk_can_end_without_evidence(monkeypatch) -> None:
         "你好",
         "你好！我是超音速足球队 AI Agent。",
     )
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "张谢童甲是哪里人？",
+        "张谢童甲出生在哪里？",
+        "张谢童甲的出生地是什么？",
+        "张谢童甲家乡在哪里？",
+    ],
+)
+def test_hometown_synonyms_are_team_facts_that_require_grounding(question) -> None:
+    assert requires_team_grounding(_initial_state(question)) is True
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["张谢童甲是哪里人？", "张谢童甲出生在哪里？"],
+)
+def test_hometown_query_uses_structured_profile_evidence(
+    monkeypatch,
+    question: str,
+) -> None:
+    mock_call_llm = Mock(
+        side_effect=[
+            _profile_tool_call("张谢童甲"),
+            _direct_answer("张谢童甲来自甘肃天水。"),
+        ]
+    )
+    mock_execute_tool = Mock(
+        return_value={
+            "success": True,
+            "name": "张谢童甲",
+            "player_id": "zhang-xietongjia",
+            "hometown": "甘肃天水",
+            "dominant_foot": "左右脚均衡（无逆足）",
+            "status": None,
+            "position": "右前卫 / 后腰",
+        }
+    )
+    monkeypatch.setattr(nodes, "call_llm", mock_call_llm)
+    monkeypatch.setattr(nodes, "execute_tool", mock_execute_tool)
+
+    result = graph.invoke(_initial_state(question), config={"recursion_limit": 12})
+
+    mock_execute_tool.assert_called_once_with(
+        tool_name="get_player_profile",
+        arguments='{"name":"张谢童甲"}',
+    )
+    tool_message = next(
+        message for message in result["messages"] if message.get("role") == "tool"
+    )
+    structured_value = json.loads(tool_message["content"])["hometown"]
+    assert structured_value == "甘肃天水"
+    assert structured_value in result["messages"][-1]["content"]
+    assert result["evidence_status"] == "supported"
+
+
+def test_direct_unknown_hometown_answer_is_recovered_to_structured_tool(
+    monkeypatch,
+) -> None:
+    mock_call_llm = Mock(
+        side_effect=[
+            _direct_answer("张谢童甲的出生地信息未在资料中明确提及。"),
+            _profile_tool_call("张谢童甲"),
+            _direct_answer("张谢童甲来自甘肃天水。"),
+        ]
+    )
+    mock_execute_tool = Mock(
+        return_value={
+            "success": True,
+            "name": "张谢童甲",
+            "player_id": "zhang-xietongjia",
+            "hometown": "甘肃天水",
+            "dominant_foot": "左右脚均衡（无逆足）",
+            "status": None,
+            "position": "右前卫 / 后腰",
+        }
+    )
+    monkeypatch.setattr(nodes, "call_llm", mock_call_llm)
+    monkeypatch.setattr(nodes, "execute_tool", mock_execute_tool)
+
+    result = graph.invoke(
+        _initial_state("张谢童甲是哪里人？"),
+        config={"recursion_limit": 15},
+    )
+
+    assert result["grounding_retry_count"] == 1
+    assert len(_grounding_messages(result)) == 1
+    assert mock_execute_tool.call_args.kwargs["tool_name"] == "get_player_profile"
+    assert result["messages"][-1]["content"] == "张谢童甲来自甘肃天水。"
+
+
+def test_missing_hometown_is_reported_as_unrecorded_without_invention(
+    monkeypatch,
+) -> None:
+    mock_call_llm = Mock(
+        side_effect=[
+            _profile_tool_call("胡昊明"),
+            _direct_answer("数据库暂未记录胡昊明的家乡。"),
+        ]
+    )
+    mock_execute_tool = Mock(
+        return_value={
+            "success": True,
+            "name": "胡昊明",
+            "player_id": "hu-haoming",
+            "hometown": None,
+            "dominant_foot": "右脚",
+            "status": None,
+            "position": "前场进攻球员",
+        }
+    )
+    monkeypatch.setattr(nodes, "call_llm", mock_call_llm)
+    monkeypatch.setattr(nodes, "execute_tool", mock_execute_tool)
+
+    result = graph.invoke(
+        _initial_state("胡昊明是哪里人？"),
+        config={"recursion_limit": 12},
+    )
+
+    assert result["evidence_status"] == "supported"
+    assert "暂未记录" in result["messages"][-1]["content"]
+
+
+def test_technical_profile_query_still_uses_rag(monkeypatch) -> None:
+    mock_call_llm = Mock(
+        side_effect=[
+            _knowledge_tool_call("张谢童甲"),
+            _direct_answer("张谢童甲的技术特点以速度和边路突破见长。"),
+        ]
+    )
+    mock_execute_tool = Mock(
+        return_value={
+            "success": True,
+            "filters": {"player": "张谢童甲"},
+            "results": [
+                {
+                    "title": "张谢童甲技术特点",
+                    "text": "张谢童甲速度快，边路突破能力突出。",
+                }
+            ],
+        }
+    )
+    monkeypatch.setattr(nodes, "call_llm", mock_call_llm)
+    monkeypatch.setattr(nodes, "execute_tool", mock_execute_tool)
+
+    result = graph.invoke(
+        _initial_state("张谢童甲有什么技术特点？"),
+        config={"recursion_limit": 12},
+    )
+
+    assert mock_execute_tool.call_args.kwargs["tool_name"] == "search_team_knowledge"
+    assert result["evidence_status"] == "supported"
