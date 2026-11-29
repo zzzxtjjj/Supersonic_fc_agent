@@ -7,10 +7,8 @@ from dotenv import load_dotenv
 load_dotenv()
 
 
-DEFAULT_LLM_BASE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
-DEFAULT_LLM_MODEL = "qwen-flash"
-LEGACY_DEEPSEEK_BASE_URL = "https://api.deepseek.com"
-LEGACY_DEEPSEEK_MODEL = "deepseek-v4-flash"
+DEFAULT_LLM_BASE_URL = "https://api.deepseek.com"
+DEFAULT_LLM_MODEL = "deepseek-flash"
 
 
 def _get_llm_config() -> tuple[str, str, str]:
@@ -21,15 +19,8 @@ def _get_llm_config() -> tuple[str, str, str]:
     if not api_key:
         raise ValueError("LLM_API_KEY is not configured.")
 
-    use_legacy_defaults = not configured_key and bool(legacy_key)
-    base_url = os.getenv("LLM_BASE_URL") or (
-        LEGACY_DEEPSEEK_BASE_URL
-        if use_legacy_defaults
-        else DEFAULT_LLM_BASE_URL
-    )
-    model = os.getenv("LLM_MODEL") or (
-        LEGACY_DEEPSEEK_MODEL if use_legacy_defaults else DEFAULT_LLM_MODEL
-    )
+    base_url = os.getenv("LLM_BASE_URL") or DEFAULT_LLM_BASE_URL
+    model = os.getenv("LLM_MODEL") or DEFAULT_LLM_MODEL
     return api_key, base_url.rstrip("/"), model
 
 

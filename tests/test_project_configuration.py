@@ -38,10 +38,8 @@ def test_env_example_declares_required_names_without_real_credentials() -> None:
         "MEDIA_UPLOAD_ROOT",
     }
     assert values["LLM_API_KEY"] == ""
-    assert values["LLM_BASE_URL"] == (
-        "https://dashscope.aliyuncs.com/compatible-mode/v1"
-    )
-    assert values["LLM_MODEL"] == "qwen-flash"
+    assert values["LLM_BASE_URL"] == "https://api.deepseek.com"
+    assert values["LLM_MODEL"] == "deepseek-flash"
     assert values["EMBEDDING_MODEL_PATH"] == ""
     assert values["RERANKER_MODEL_PATH"] == ""
     assert values["HF_HUB_OFFLINE"] == "0"

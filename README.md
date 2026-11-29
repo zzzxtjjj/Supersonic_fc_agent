@@ -221,8 +221,8 @@ Copy `.env.example` to `.env` and configure the LLM provider:
 
 ```dotenv
 LLM_API_KEY=your_key_here
-LLM_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
-LLM_MODEL=qwen-flash
+LLM_BASE_URL=https://api.deepseek.com
+LLM_MODEL=deepseek-flash
 ```
 
 Install frontend dependencies:

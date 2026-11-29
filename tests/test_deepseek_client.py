@@ -44,7 +44,7 @@ def test_call_llm_uses_configured_provider_without_changing_tool_payload(
     assert result["choices"][0]["message"]["content"] == "ok"
 
 
-def test_legacy_deepseek_key_uses_legacy_provider_defaults(monkeypatch) -> None:
+def test_legacy_deepseek_key_uses_current_deepseek_defaults(monkeypatch) -> None:
     captured: dict = {}
 
     def fake_post(url, *, headers, json, timeout):
@@ -61,5 +61,5 @@ def test_legacy_deepseek_key_uses_legacy_provider_defaults(monkeypatch) -> None:
 
     assert captured["url"] == "https://api.deepseek.com/chat/completions"
     assert captured["headers"]["Authorization"] == "Bearer legacy-key"
-    assert captured["payload"]["model"] == "deepseek-v4-flash"
+    assert captured["payload"]["model"] == "deepseek-flash"
     assert "tools" not in captured["payload"]

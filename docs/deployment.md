@@ -65,8 +65,8 @@ their values in Git, the Dockerfile, or frontend `VITE_*` variables.
 
 ```text
 LLM_API_KEY
-LLM_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
-LLM_MODEL=qwen-flash
+LLM_BASE_URL=https://api.deepseek.com
+LLM_MODEL=deepseek-flash
 ADMIN_USERNAME
 ADMIN_PASSWORD_HASH
 SESSION_SECRET
@@ -77,9 +77,10 @@ MEDIA_DATA_ROOT=/app/persistent/media
 MEDIA_UPLOAD_ROOT=/app/persistent/uploads
 ```
 
-`LLM_API_KEY` is a backend-only secret. The default URL uses Alibaba Cloud
-Bailian's OpenAI-compatible endpoint; changing `LLM_BASE_URL` and `LLM_MODEL`
-switches providers without changing the Agent workflow.
+`LLM_API_KEY` is a backend-only secret. The default URL uses DeepSeek's
+OpenAI-compatible endpoint and the current Flash model; changing
+`LLM_BASE_URL` and `LLM_MODEL` switches providers without changing the Agent
+workflow.
 
 `SESSION_SECRET` must contain at least 32 characters. Generate the administrator
 password hash and session secret locally with:
